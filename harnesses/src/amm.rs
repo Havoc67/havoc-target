@@ -1,0 +1,130 @@
+//! Harness for the constant-product pool: three contracts, cross-contract invariants.
+
+use havoc::prelude::*;
+use havoc::sep41::{self, TokenView};
+use havoc_target_amm::{Amm, AmmClient, AmmError, Pool};
+use havoc_target_token::{Token, TokenClient};
+use soroban_sdk::testutils::Address as _;
+use std::cell::Cell;
+
+/// Starting balance of each user in each token. Small enough that the invariant
+/// arithmetic below cannot overflow `i128`.
+const FUNDS: i128 = 10_000_000;
+
+/// Two tokens, one pool and three liquidity providers / traders.
+pub struct AmmSystem {
+    pub env: Env,
+    pub token_a: TokenClient<'static>,
+    pub token_b: TokenClient<'static>,
+    pub amm: AmmClient<'static>,
+    pub users: Vec<Address>,
+    /// Pool state seen at the previous invariant check ("ghost state").
+    previous: Cell<Pool>,
+}
+
+impl AmmSystem {
+    fn holders(&self) -> Vec<Address> {
+        let mut all = self.users.clone();
+        all.push(self.amm.address.clone());
+        all
+    }
+}
+
+fn view_a(s: &AmmSystem) -> TokenView {
+    TokenView {
+        env: s.env.clone(),
+        token: s.token_a.address.clone(),
+        holders: s.holders(),
+        total_supply: Some(s.token_a.total_supply()),
+        closed_world: true,
+    }
+}
+
+impl Harness for AmmSystem {
+    fn setup(env: &Env) -> Self {
+        env.mock_all_auths();
+        let admin = Address::generate(env);
+        let a = env.register(Token, (&admin,));
+        let b = env.register(Token, (&admin,));
+        let amm = env.register(Amm, (&a, &b));
+        let users: Vec<Address> = (0..Self::ACTORS).map(|_| Address::generate(env)).collect();
+        let token_a = TokenClient::new(env, &a);
+        let token_b = TokenClient::new(env, &b);
+        for user in &users {
+            token_a.mint(user, &FUNDS);
+            token_b.mint(user, &FUNDS);
+        }
+        AmmSystem {
+            env: env.clone(),
+            token_a,
+            token_b,
+            amm: AmmClient::new(env, &amm),
+            users,
+            previous: Cell::new(Pool {
+                reserve_a: 0,
+                reserve_b: 0,
+                total_shares: 0,
+            }),
+        }
+    }
+
+    fn actions() -> Vec<Action<Self>> {
+        vec![
+            action!(
+                "deposit",
+                |s, who: Actor, a: Amount<1, 100_000>, b: Amount<1, 100_000>| {
+                    s.amm.try_deposit(&s.users[who.index()], &a.0, &b.0)
+                }
+            )
+            .expect_errors(&[AmmError::ZeroOutput as u32]),
+            // Withdraw a percentage of the caller's shares, so most calls are meaningful.
+            action!("withdraw", |s, who: Actor, percent: Amount<1, 100>| {
+                let user = &s.users[who.index()];
+                let shares = s.amm.shares(user) * percent.0 / 100;
+                s.amm.try_withdraw(user, &shares)
+            })
+            .expect_errors(&[AmmError::BadAmount as u32]),
+            action!(
+                "swap",
+                |s, who: Actor, a_to_b: bool, amt: Amount<1, 10_000>| {
+                    s.amm.try_swap(&s.users[who.index()], &a_to_b, &amt.0)
+                }
+            )
+            .expect_errors(&[AmmError::ZeroOutput as u32, AmmError::EmptyPool as u32]),
+        ]
+    }
+
+    fn invariants() -> Vec<Invariant<Self>> {
+        let mut invariants = vec![
+            invariant!("reserves match token balances", |s| {
+                let pool = s.amm.pool();
+                pool.reserve_a == s.token_a.balance(&s.amm.address)
+                    && pool.reserve_b == s.token_b.balance(&s.amm.address)
+            }),
+            invariant!("shares sum to total shares", |s| {
+                let sum: i128 = s.users.iter().map(|u| s.amm.shares(u)).sum();
+                sum == s.amm.pool().total_shares
+            }),
+            // reserve_a * reserve_b / total_shares^2 must never go down: swaps pay a fee
+            // and every rounding must favour the pool.
+            Invariant::with_message("share value never decreases", |s: &Self| {
+                let now = s.amm.pool();
+                let before = s.previous.replace(now);
+                if before.total_shares == 0 || now.total_shares == 0 {
+                    return Ok(());
+                }
+                let value_now =
+                    now.reserve_a * now.reserve_b * before.total_shares * before.total_shares;
+                let value_before =
+                    before.reserve_a * before.reserve_b * now.total_shares * now.total_shares;
+                if value_now >= value_before {
+                    Ok(())
+                } else {
+                    Err(format!("pool went from {before:?} to {now:?}"))
+                }
+            }),
+        ];
+        invariants.extend(sep41::invariants(view_a));
+        invariants
+    }
+}

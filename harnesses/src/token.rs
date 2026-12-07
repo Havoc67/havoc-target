@@ -1,0 +1,99 @@
+//! Harness for the SEP-41 token.
+
+use havoc::prelude::*;
+use havoc::sep41::{self, TokenView};
+use havoc_target_token::{Token, TokenClient, TokenError};
+use soroban_sdk::testutils::{Address as _, Ledger as _};
+
+/// One token, an admin and three holders.
+pub struct TokenSystem {
+    pub env: Env,
+    pub token: TokenClient<'static>,
+    pub users: Vec<Address>,
+}
+
+fn view(s: &TokenSystem) -> TokenView {
+    TokenView {
+        env: s.env.clone(),
+        token: s.token.address.clone(),
+        holders: s.users.clone(),
+        total_supply: Some(s.token.total_supply()),
+        // Only `users` ever receive tokens, so balances must sum to the supply exactly.
+        closed_world: true,
+    }
+}
+
+const BALANCE: u32 = TokenError::InsufficientBalance as u32;
+const ALLOWANCE: u32 = TokenError::InsufficientAllowance as u32;
+
+impl Harness for TokenSystem {
+    fn setup(env: &Env) -> Self {
+        env.mock_all_auths();
+        let admin = Address::generate(env);
+        let id = env.register(Token, (&admin,));
+        TokenSystem {
+            env: env.clone(),
+            token: TokenClient::new(env, &id),
+            users: (0..Self::ACTORS).map(|_| Address::generate(env)).collect(),
+        }
+    }
+
+    fn actions() -> Vec<Action<Self>> {
+        vec![
+            action!("mint", |s, to: Actor, amt: Amount<1, 1_000>| {
+                s.token.try_mint(&s.users[to.index()], &amt.0)
+            })
+            .expect_errors(&[]),
+            action!(
+                "transfer",
+                |s, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
+                    s.token
+                        .try_transfer(&s.users[from.index()], &s.users[to.index()], &amt.0)
+                }
+            )
+            .expect_errors(&[BALANCE]),
+            action!(
+                "approve",
+                |s, from: Actor, spender: Actor, amt: Amount<1, 1_000>, ttl: Amount<0, 1_000>| {
+                    let live_until = s.env.ledger().sequence() + ttl.0 as u32;
+                    s.token.try_approve(
+                        &s.users[from.index()],
+                        &s.users[spender.index()],
+                        &amt.0,
+                        &live_until,
+                    )
+                }
+            )
+            .expect_errors(&[]),
+            action!(
+                "transfer_from",
+                |s, spender: Actor, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
+                    s.token.try_transfer_from(
+                        &s.users[spender.index()],
+                        &s.users[from.index()],
+                        &s.users[to.index()],
+                        &amt.0,
+                    )
+                }
+            )
+            .expect_errors(&[BALANCE, ALLOWANCE]),
+            action!("burn", |s, from: Actor, amt: Amount<1, 1_000>| {
+                s.token.try_burn(&s.users[from.index()], &amt.0)
+            })
+            .expect_errors(&[BALANCE]),
+            action!(
+                "burn_from",
+                |s, spender: Actor, from: Actor, amt: Amount<1, 1_000>| {
+                    s.token
+                        .try_burn_from(&s.users[spender.index()], &s.users[from.index()], &amt.0)
+                }
+            )
+            .expect_errors(&[BALANCE, ALLOWANCE]),
+            havoc::advance_ledger(|s: &Self| &s.env),
+        ]
+    }
+
+    fn invariants() -> Vec<Invariant<Self>> {
+        sep41::invariants(view)
+    }
+}

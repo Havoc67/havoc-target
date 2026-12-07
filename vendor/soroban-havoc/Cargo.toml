@@ -1,0 +1,20 @@
+[package]
+name = "soroban-havoc"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+description = "Local stateful invariant and resource testing for Soroban contracts"
+license = "Apache-2.0"
+repository = "https://github.com/Havoc67/havoc-crate"
+readme = "README.md"
+keywords = ["stellar", "soroban", "fuzzing", "invariant", "testing"]
+categories = ["development-tools::testing"]
+
+[lib]
+name = "havoc"
+path = "src/lib.rs"
+
+[dependencies]
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }
+rand_chacha = "0.10.0"
+rand_core = "0.10.0"

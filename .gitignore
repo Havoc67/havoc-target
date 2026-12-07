@@ -1,0 +1,5 @@
+/target
+.env
+.cargo/config.toml
+test_snapshots/
+node_modules/
