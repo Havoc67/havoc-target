@@ -42,7 +42,7 @@ impl Harness for Sac {
 
     fn actions() -> Vec<Action<Self>> {
         vec![
-            action!("mint", |s, to: Actor, amt: Amount<1, 1_000>| {
+            action!("mint", |s: Self, to: Actor, amt: Amount<1, 1_000>| {
                 let result = StellarAssetClient::new(&s.env, &s.token)
                     .try_mint(&s.users[to.index()], &amt.0);
                 if matches!(result, Ok(Ok(()))) {
@@ -50,7 +50,7 @@ impl Harness for Sac {
                 }
                 result
             }),
-            action!("burn", |s, from: Actor, amt: Amount<1, 1_000>| {
+            action!("burn", |s: Self, from: Actor, amt: Amount<1, 1_000>| {
                 let result =
                     TokenClient::new(&s.env, &s.token).try_burn(&s.users[from.index()], &amt.0);
                 if matches!(result, Ok(Ok(()))) {

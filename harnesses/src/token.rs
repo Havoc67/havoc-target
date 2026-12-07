@@ -40,13 +40,13 @@ impl Harness for TokenSystem {
 
     fn actions() -> Vec<Action<Self>> {
         vec![
-            action!("mint", |s, to: Actor, amt: Amount<1, 1_000>| {
+            action!("mint", |s: Self, to: Actor, amt: Amount<1, 1_000>| {
                 s.token.try_mint(&s.users[to.index()], &amt.0)
             })
             .expect_errors(&[]),
             action!(
                 "transfer",
-                |s, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
+                |s: Self, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
                     s.token
                         .try_transfer(&s.users[from.index()], &s.users[to.index()], &amt.0)
                 }
@@ -54,7 +54,11 @@ impl Harness for TokenSystem {
             .expect_errors(&[BALANCE]),
             action!(
                 "approve",
-                |s, from: Actor, spender: Actor, amt: Amount<1, 1_000>, ttl: Amount<0, 1_000>| {
+                |s: Self,
+                 from: Actor,
+                 spender: Actor,
+                 amt: Amount<1, 1_000>,
+                 ttl: Amount<0, 1_000>| {
                     let live_until = s.env.ledger().sequence() + ttl.0 as u32;
                     s.token.try_approve(
                         &s.users[from.index()],
@@ -67,7 +71,7 @@ impl Harness for TokenSystem {
             .expect_errors(&[]),
             action!(
                 "transfer_from",
-                |s, spender: Actor, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
+                |s: Self, spender: Actor, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
                     s.token.try_transfer_from(
                         &s.users[spender.index()],
                         &s.users[from.index()],
@@ -77,13 +81,13 @@ impl Harness for TokenSystem {
                 }
             )
             .expect_errors(&[BALANCE, ALLOWANCE]),
-            action!("burn", |s, from: Actor, amt: Amount<1, 1_000>| {
+            action!("burn", |s: Self, from: Actor, amt: Amount<1, 1_000>| {
                 s.token.try_burn(&s.users[from.index()], &amt.0)
             })
             .expect_errors(&[BALANCE]),
             action!(
                 "burn_from",
-                |s, spender: Actor, from: Actor, amt: Amount<1, 1_000>| {
+                |s: Self, spender: Actor, from: Actor, amt: Amount<1, 1_000>| {
                     s.token
                         .try_burn_from(&s.users[spender.index()], &s.users[from.index()], &amt.0)
                 }

@@ -36,10 +36,13 @@ impl<S> Invariant<S> {
     }
 }
 
-/// Builds an [`Invariant`]: `invariant!("solvency", |s| s.pool.assets() >= s.pool.debts())`.
+/// Builds an [`Invariant`] from a predicate over the harness state.
 #[macro_export]
 macro_rules! invariant {
+    ($name:expr, |$s:ident : $state:ty| $body:expr) => {
+        $crate::Invariant::<$state>::new($name, move |$s: &$state| $body)
+    };
     ($name:expr, |$s:ident| $body:expr) => {
-        $crate::Invariant::new($name, move |$s: &_| $body)
+        $crate::invariant!($name, |$s: _| $body)
     };
 }

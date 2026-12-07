@@ -117,7 +117,7 @@ impl<S> Action<S> {
 /// Builds an [`Action`]:
 ///
 /// ```ignore
-/// action!("deposit", |s, who: Actor, amt: Amount<1, 1_000_000>| {
+/// action!("deposit", |s: Self, who: Actor, amt: Amount<1, 1_000_000>| {
 ///     s.pool.try_deposit(&s.users[who.index()], &amt.0)
 /// })
 /// ```
@@ -125,11 +125,17 @@ impl<S> Action<S> {
 /// The body must evaluate to `()` or to a `try_*` client result.
 #[macro_export]
 macro_rules! action {
+    ($name:expr, |$s:ident : $state:ty $(, $p:ident : $t:ty)* $(,)?| $body:expr) => {
+        $crate::action!(@make $name, $state, |$s $(, $p: $t)*| $body)
+    };
     ($name:expr, |$s:ident $(, $p:ident : $t:ty)* $(,)?| $body:expr) => {
-        $crate::Action::new(
+        $crate::action!(@make $name, _, |$s $(, $p: $t)*| $body)
+    };
+    (@make $name:expr, $state:ty, |$s:ident $(, $p:ident : $t:ty)*| $body:expr) => {
+        $crate::Action::<$state>::new(
             $name,
             vec![$(<$t as $crate::Param>::generate as fn(&mut $crate::Gen) -> $crate::Arg),*],
-            move |$s: &mut _, __args: &[$crate::Arg]| {
+            move |$s: &mut $state, __args: &[$crate::Arg]| {
                 #[allow(unused_mut, unused_variables)]
                 let mut __it = __args.iter();
                 $( let $p: $t = <$t as $crate::Param>::from_arg(

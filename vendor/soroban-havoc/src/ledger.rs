@@ -12,7 +12,7 @@ const SECONDS_PER_LEDGER: u64 = 5;
 ///
 /// `env` returns the harness's environment: `havoc::advance_ledger(|s: &Self| &s.env)`.
 pub fn advance_ledger<S: 'static>(env: fn(&S) -> &Env) -> Action<S> {
-    action!("advance_ledger", |s, ledgers: Amount<1, 1_000>| {
+    action!("advance_ledger", |s: S, ledgers: Amount<1, 1_000>| {
         env(s).ledger().with_mut(|l| {
             l.sequence_number = l.sequence_number.saturating_add(ledgers.0 as u32);
             l.timestamp = l
@@ -26,7 +26,7 @@ pub fn advance_ledger<S: 'static>(env: fn(&S) -> &Env) -> Action<S> {
 ///
 /// `env` returns the harness's environment: `havoc::advance_time(|s: &Self| &s.env)`.
 pub fn advance_time<S: 'static>(env: fn(&S) -> &Env) -> Action<S> {
-    action!("advance_time", |s, seconds: Amount<1, 2_592_000>| {
+    action!("advance_time", |s: S, seconds: Amount<1, 2_592_000>| {
         env(s)
             .ledger()
             .with_mut(|l| l.timestamp = l.timestamp.saturating_add(seconds.0 as u64))

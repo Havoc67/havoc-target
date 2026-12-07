@@ -72,21 +72,24 @@ impl Harness for AmmSystem {
         vec![
             action!(
                 "deposit",
-                |s, who: Actor, a: Amount<1, 100_000>, b: Amount<1, 100_000>| {
+                |s: Self, who: Actor, a: Amount<1, 100_000>, b: Amount<1, 100_000>| {
                     s.amm.try_deposit(&s.users[who.index()], &a.0, &b.0)
                 }
             )
             .expect_errors(&[AmmError::ZeroOutput as u32]),
             // Withdraw a percentage of the caller's shares, so most calls are meaningful.
-            action!("withdraw", |s, who: Actor, percent: Amount<1, 100>| {
-                let user = &s.users[who.index()];
-                let shares = s.amm.shares(user) * percent.0 / 100;
-                s.amm.try_withdraw(user, &shares)
-            })
+            action!(
+                "withdraw",
+                |s: Self, who: Actor, percent: Amount<1, 100>| {
+                    let user = &s.users[who.index()];
+                    let shares = s.amm.shares(user) * percent.0 / 100;
+                    s.amm.try_withdraw(user, &shares)
+                }
+            )
             .expect_errors(&[AmmError::BadAmount as u32]),
             action!(
                 "swap",
-                |s, who: Actor, a_to_b: bool, amt: Amount<1, 10_000>| {
+                |s: Self, who: Actor, a_to_b: bool, amt: Amount<1, 10_000>| {
                     s.amm.try_swap(&s.users[who.index()], &a_to_b, &amt.0)
                 }
             )
@@ -96,18 +99,18 @@ impl Harness for AmmSystem {
 
     fn invariants() -> Vec<Invariant<Self>> {
         let mut invariants = vec![
-            invariant!("reserves match token balances", |s| {
+            invariant!("reserves match token balances", |s: Self| {
                 let pool = s.amm.pool();
                 pool.reserve_a == s.token_a.balance(&s.amm.address)
                     && pool.reserve_b == s.token_b.balance(&s.amm.address)
             }),
-            invariant!("shares sum to total shares", |s| {
+            invariant!("shares sum to total shares", |s: Self| {
                 let sum: i128 = s.users.iter().map(|u| s.amm.shares(u)).sum();
                 sum == s.amm.pool().total_shares
             }),
             // reserve_a * reserve_b / total_shares^2 must never go down: swaps pay a fee
             // and every rounding must favour the pool.
-            Invariant::with_message("share value never decreases", |s: &Self| {
+            Invariant::<Self>::with_message("share value never decreases", |s: &Self| {
                 let now = s.amm.pool();
                 let before = s.previous.replace(now);
                 if before.total_shares == 0 || now.total_shares == 0 {

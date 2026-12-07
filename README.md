@@ -4,16 +4,16 @@ Local Soroban token and constant-product AMM examples that demonstrate balance, 
 
 ## Quick start
 
-Use Rust 1.91 or newer. This repo includes a pinned source copy of the companion Havoc crate so the fixtures can run independently.
+Use Rust 1.91 or newer and Stellar CLI 27.1.0 for the Wasm build. This repo includes a pinned source copy of the companion Havoc crate so the fixtures can run independently.
 
 ```sh
 cargo test --workspace --locked
 cargo run --locked -p havoc-target-harnesses --example check_contracts
 rustup target add wasm32v1-none
-cargo build --locked --release --target wasm32v1-none -p havoc-target-token -p havoc-target-amm
+stellar contract build --locked
 ```
 
-The source in `vendor/soroban-havoc` comes from Havoc commit `15724dd43bf0afbf55de8013e4d61edb0d54c0b3` under Apache-2.0. When updating the snapshot, record the new source commit here and rerun the fixture checks.
+The source in `vendor/soroban-havoc` comes from Havoc commit `e7b0f978f69ce1a0b0325ff5c5bb77580ffc1351` under Apache-2.0. When updating the snapshot, record the new source commit here and rerun the fixture checks.
 
 | Fixture | Local behavior checked |
 | --- | --- |
