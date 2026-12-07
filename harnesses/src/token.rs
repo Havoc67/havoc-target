@@ -3,7 +3,7 @@
 use havoc::prelude::*;
 use havoc::sep41::{self, TokenView};
 use havoc_target_token::{Token, TokenClient, TokenError};
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::Address as _;
 
 /// One token, an admin and three holders.
 pub struct TokenSystem {
