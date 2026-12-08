@@ -82,6 +82,18 @@ impl<B: Build> Harness for AmmSystem<B> {
                 }
             )
             .expect_errors(&[AmmError::ZeroOutput as u32]),
+            action!(
+                "deposit_locked",
+                |s: Self,
+                 who: Actor,
+                 a: Amount<1, 100_000>,
+                 b: Amount<1, 100_000>,
+                 ledgers: Amount<1, 500>| {
+                    s.amm
+                        .try_deposit_locked(&s.users[who.index()], &a.0, &b.0, &(ledgers.0 as u32))
+                }
+            )
+            .expect_errors(&[AmmError::ZeroOutput as u32]),
             // Withdraw a percentage of the caller's shares, so most calls are meaningful.
             action!(
                 "withdraw",
@@ -91,7 +103,7 @@ impl<B: Build> Harness for AmmSystem<B> {
                     s.amm.try_withdraw(user, &shares)
                 }
             )
-            .expect_errors(&[AmmError::BadAmount as u32]),
+            .expect_errors(&[AmmError::BadAmount as u32, AmmError::SharesLocked as u32]),
             action!(
                 "swap",
                 |s: Self, who: Actor, a_to_b: bool, amt: Amount<1, 10_000>| {
@@ -99,6 +111,7 @@ impl<B: Build> Harness for AmmSystem<B> {
                 }
             )
             .expect_errors(&[AmmError::ZeroOutput as u32, AmmError::EmptyPool as u32]),
+            havoc::advance_ledger(|s: &Self| &s.env),
         ]
     }
 
@@ -113,6 +126,16 @@ impl<B: Build> Harness for AmmSystem<B> {
                 let sum: i128 = s.users.iter().map(|u| s.amm.shares(u)).sum();
                 sum == s.amm.pool().total_shares
             }),
+            invariant!(
+                "no user's withdrawable shares exceed their unlocked shares",
+                |s: Self| {
+                    s.users.iter().all(|u| {
+                        let held = s.amm.shares(u);
+                        let unlocked = s.amm.unlocked_shares(u);
+                        unlocked >= 0 && unlocked <= held
+                    })
+                }
+            ),
             // reserve_a * reserve_b / total_shares^2 must never go down: swaps pay a fee
             // and every rounding must favour the pool.
             Invariant::<Self>::with_message("share value never decreases", |s: &Self| {

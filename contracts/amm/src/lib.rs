@@ -15,6 +15,15 @@ pub enum DataKey {
     TokenB,
     Pool,
     Shares(Address),
+    Lock(Address),
+}
+
+/// Locked liquidity shares held by a user until `unlock_ledger`.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ShareLock {
+    pub shares: i128,
+    pub unlock_ledger: u32,
 }
 
 /// Reserves and outstanding liquidity shares.
@@ -35,6 +44,7 @@ pub enum AmmError {
     ZeroOutput = 3,
     EmptyPool = 4,
     Overflow = 5,
+    SharesLocked = 6,
 }
 
 /// Ledgers (about seven days at five seconds per ledger) that the instance and share
@@ -102,6 +112,52 @@ fn write_shares(env: &Env, who: &Address, shares: i128) {
         .extend_ttl(&key, TTL_THRESHOLD, TTL);
 }
 
+fn read_lock(env: &Env, who: &Address) -> Option<ShareLock> {
+    env.storage().persistent().get(&DataKey::Lock(who.clone()))
+}
+
+fn write_lock(env: &Env, who: &Address, lock: &ShareLock) {
+    let key = DataKey::Lock(who.clone());
+    env.storage().persistent().set(&key, lock);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, TTL);
+}
+
+fn active_locked_shares(env: &Env, who: &Address) -> i128 {
+    match read_lock(env, who) {
+        Some(lock) if env.ledger().sequence() < lock.unlock_ledger => lock.shares,
+        _ => 0,
+    }
+}
+
+fn deposit_inner(env: &Env, from: &Address, amount_a: i128, amount_b: i128) -> i128 {
+    from.require_auth();
+    if amount_a <= 0 || amount_b <= 0 {
+        panic_with_error!(env, AmmError::BadAmount);
+    }
+    let mut pool = read_pool(env);
+    let shares = if pool.total_shares == 0 {
+        isqrt(mul(env, amount_a, amount_b))
+    } else {
+        let by_a = mul(env, amount_a, pool.total_shares) / pool.reserve_a;
+        let by_b = mul(env, amount_b, pool.total_shares) / pool.reserve_b;
+        by_a.min(by_b)
+    };
+    if shares == 0 {
+        panic_with_error!(env, AmmError::ZeroOutput);
+    }
+    let this = env.current_contract_address();
+    token(env, DataKey::TokenA).transfer(from, &this, &amount_a);
+    token(env, DataKey::TokenB).transfer(from, &this, &amount_b);
+    pool.reserve_a = add(env, pool.reserve_a, amount_a);
+    pool.reserve_b = add(env, pool.reserve_b, amount_b);
+    pool.total_shares = add(env, pool.total_shares, shares);
+    write_pool(env, &pool);
+    write_shares(env, from, add(env, read_shares(env, from), shares));
+    shares
+}
+
 #[contractimpl]
 impl Amm {
     pub fn __constructor(env: Env, token_a: Address, token_b: Address) {
@@ -120,29 +176,34 @@ impl Amm {
     /// Adds liquidity and returns the shares minted. The first depositor sets the price;
     /// later deposits are credited at the worse of the two ratios.
     pub fn deposit(env: Env, from: Address, amount_a: i128, amount_b: i128) -> i128 {
-        from.require_auth();
-        if amount_a <= 0 || amount_b <= 0 {
-            panic_with_error!(&env, AmmError::BadAmount);
+        deposit_inner(&env, &from, amount_a, amount_b)
+    }
+
+    /// Adds liquidity and locks the newly minted shares for `ledgers` ledgers.
+    pub fn deposit_locked(
+        env: Env,
+        from: Address,
+        amount_a: i128,
+        amount_b: i128,
+        ledgers: u32,
+    ) -> i128 {
+        let shares = deposit_inner(&env, &from, amount_a, amount_b);
+        if ledgers > 0 {
+            let now = env.ledger().sequence();
+            let requested_unlock = now.saturating_add(ledgers);
+            let (prev_locked, prev_unlock) = match read_lock(&env, &from) {
+                Some(lock) if now < lock.unlock_ledger => (lock.shares, lock.unlock_ledger),
+                _ => (0, 0),
+            };
+            write_lock(
+                &env,
+                &from,
+                &ShareLock {
+                    shares: add(&env, prev_locked, shares),
+                    unlock_ledger: requested_unlock.max(prev_unlock),
+                },
+            );
         }
-        let mut pool = read_pool(&env);
-        let shares = if pool.total_shares == 0 {
-            isqrt(mul(&env, amount_a, amount_b))
-        } else {
-            let by_a = mul(&env, amount_a, pool.total_shares) / pool.reserve_a;
-            let by_b = mul(&env, amount_b, pool.total_shares) / pool.reserve_b;
-            by_a.min(by_b)
-        };
-        if shares == 0 {
-            panic_with_error!(&env, AmmError::ZeroOutput);
-        }
-        let this = env.current_contract_address();
-        token(&env, DataKey::TokenA).transfer(&from, &this, &amount_a);
-        token(&env, DataKey::TokenB).transfer(&from, &this, &amount_b);
-        pool.reserve_a = add(&env, pool.reserve_a, amount_a);
-        pool.reserve_b = add(&env, pool.reserve_b, amount_b);
-        pool.total_shares = add(&env, pool.total_shares, shares);
-        write_pool(&env, &pool);
-        write_shares(&env, &from, add(&env, read_shares(&env, &from), shares));
         shares
     }
 
@@ -155,6 +216,10 @@ impl Amm {
         let held = read_shares(&env, &from);
         if held < shares {
             panic_with_error!(&env, AmmError::InsufficientShares);
+        }
+        let unlocked = held - active_locked_shares(&env, &from);
+        if shares > unlocked {
+            panic_with_error!(&env, AmmError::SharesLocked);
         }
         let mut pool = read_pool(&env);
         let out_a = mul(&env, shares, pool.reserve_a) / pool.total_shares;
@@ -220,5 +285,10 @@ impl Amm {
     /// Liquidity shares held by `who`.
     pub fn shares(env: Env, who: Address) -> i128 {
         read_shares(&env, &who)
+    }
+
+    /// Currently unlocked (withdrawable) liquidity shares held by `who`.
+    pub fn unlocked_shares(env: Env, who: Address) -> i128 {
+        read_shares(&env, &who) - active_locked_shares(&env, &who)
     }
 }
