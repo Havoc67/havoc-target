@@ -3,6 +3,8 @@
 [![CI](https://github.com/Havoc67/havoc-target/actions/workflows/ci.yml/badge.svg)](https://github.com/Havoc67/havoc-target/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+**Documentation:** <https://joseph-6.gitbook.io/havoc-documentation/>
+
 A SEP-41 token and a constant-product AMM written for [Havoc](https://github.com/Havoc67/havoc-crate), with the
 harnesses that test them. Use it to see what a Havoc harness looks like on a real multi-contract system, how a
 planted bug is found and shrunk, and how the same harness measures CPU and memory on the compiled Wasm.
@@ -71,7 +73,7 @@ and `HAVOC_DEPTH` values that regenerate it.
 Copy them from a havoc-crate commit, record that commit below, and run the checks. The `vendor-sync` workflow
 compares the copy with havoc-crate on demand.
 
-Vendored from havoc-crate commit: `9727a875ba10f296b8ec5aa9e06be626a043a6f0` (see CHANGELOG).
+Vendored from havoc-crate commit: `017851e07bf59a0dad45ba69914ef9629d5d10e1` (see CHANGELOG).
 
 ## Compatibility
 

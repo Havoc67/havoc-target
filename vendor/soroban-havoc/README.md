@@ -3,6 +3,8 @@
 [![CI](https://github.com/Havoc67/havoc-crate/actions/workflows/ci.yml/badge.svg)](https://github.com/Havoc67/havoc-crate/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
+**Documentation:** <https://joseph-6.gitbook.io/havoc-documentation/>
+
 Stateful invariant testing for Soroban contracts. You describe the calls users can make and the properties that
 must always hold; Havoc runs random call sequences in a fresh Soroban test `Env`, checks every property after every
 step, and when one breaks it prints the shortest failing sequence it can find and the seed that regenerates it.
@@ -155,7 +157,7 @@ No variable is a secret. See [.env.example](.env.example).
 
 ## Documentation
 
-The [docs folder](docs/README.md) is the source of the documentation site: concepts, guides per reader, reference,
+The documentation site is at <https://joseph-6.gitbook.io/havoc-documentation/>. The [docs folder](docs/README.md) is its source: concepts, guides per reader, reference,
 and the contribution backlog.
 
 ## Development
