@@ -58,6 +58,37 @@ and `HAVOC_DEPTH` values that regenerate it.
   10,000, withdrawals 1% to 100% of the caller's shares.
 - Expected contract errors are listed per action, so any other error fails the run.
 
+## Reading a Havoc failure
+
+Running the planted-bug fixture prints a shrunk counterexample:
+
+```sh
+cargo test --locked -p havoc-target-harnesses --test planted_bug havoc_finds_the_rounding_bug_and_shrinks_it -- --nocapture
+```
+
+```text
+havoc_target_harnesses::amm::AmmSystem<planted_bug::Leaky> on run 4, step 2: invariant `share value never decreases` violated: pool went from Pool { reserve_a: 100000, reserve_b: 2, total_shares: 447 } to Pool { reserve_a: 7158, reserve_b: 0, total_shares: 32 }
+sequence (2 of 19 generated steps):
+    1: Step::new("deposit", vec![Actor(0), Int(100000), Int(2)])
+    2: Step::new("withdraw", vec![Actor(0), Int(93)])
+replay: HAVOC_SEED=0x4 HAVOC_RUNS=1 HAVOC_DEPTH=40
+```
+
+Line by line:
+
+1. **Header (`on run 4, step 2: invariant ... violated`)** — names the harness, the campaign run and step that failed, the broken invariant (`share value never decreases`), and the custom diagnostic showing pool reserves before and after the step.
+2. **Shrunk sequence (`sequence (2 of 19 generated steps)`)** — Havoc reduced the original 19-step failing trace to the minimal 2-step reproducer: actor 0 deposits `100_000` token A and `2` token B, then withdraws `93%` of their shares, draining token B to `0` because `LeakyAmm::withdraw` rounds up.
+3. **Replay command (`replay: HAVOC_SEED=0x4 HAVOC_RUNS=1 HAVOC_DEPTH=40`)** — re-running with those environment variables reproduces the exact run deterministically without waiting for earlier seeds.
+4. **Regression test (`havoc::replay`)** — paste the printed `Step::new(...)` lines into `havoc::replay` to lock the counterexample into a permanent unit test (see `replaying_the_documented_steps_reproduces_the_bug` in `harnesses/tests/planted_bug.rs`):
+
+```rust
+let steps = [
+    Step::new("deposit", vec![Arg::Actor(0), Arg::Int(100_000), Arg::Int(2)]),
+    Step::new("withdraw", vec![Arg::Actor(0), Arg::Int(93)]),
+];
+havoc::replay::<AmmSystem>(&Config::default(), &steps).expect("healthy pool must pass");
+```
+
 ## Configuration
 
 | Variable | Default | Purpose |
