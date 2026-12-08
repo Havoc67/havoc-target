@@ -2,7 +2,7 @@
 //! change: `withdraw` rounds payouts up instead of down, so every partial withdrawal takes a
 //! little more than its share and the value of the remaining shares falls.
 
-use havoc::{Config, FailureKind};
+use havoc::{Arg, Config, FailureKind, Step};
 use havoc_target_amm::{AmmError, Pool};
 use havoc_target_harnesses::{AmmSystem, Build, Native};
 use soroban_sdk::{
@@ -178,4 +178,24 @@ fn the_healthy_pool_passes_the_same_campaign() {
         ..Config::default()
     });
     assert_eq!(stats.runs, 100);
+}
+
+#[test]
+fn replaying_the_documented_steps_reproduces_the_bug() {
+    let steps = [
+        Step::new(
+            "deposit",
+            vec![Arg::Actor(0), Arg::Int(100_000), Arg::Int(2)],
+        ),
+        Step::new("withdraw", vec![Arg::Actor(0), Arg::Int(93)]),
+    ];
+    let failure = havoc::replay::<AmmSystem<Leaky>>(&Config::default(), &steps)
+        .expect_err("replaying the documented steps must reproduce the rounding bug");
+    assert!(
+        matches!(&failure.kind, FailureKind::Invariant { name, .. } if name == "share value never decreases"),
+        "{failure}"
+    );
+    assert_eq!(failure.steps.len(), 2);
+    havoc::replay::<AmmSystem>(&Config::default(), &steps)
+        .expect("healthy pool must pass the replayed sequence");
 }
