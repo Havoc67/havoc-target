@@ -4,7 +4,8 @@ use crate::{Build, Native};
 use havoc::prelude::*;
 use havoc::sep41::{self, TokenView};
 use havoc_target_token::{TokenClient, TokenError};
-use soroban_sdk::testutils::Address as _;
+use soroban_sdk::testutils::{Address as _, MuxedAddress as _};
+use soroban_sdk::MuxedAddress;
 use std::marker::PhantomData;
 
 /// One token, an admin and three holders. `B` chooses native or compiled Wasm registration.
@@ -53,6 +54,14 @@ impl<B: Build> Harness for TokenSystem<B> {
                 |s: Self, from: Actor, to: Actor, amt: Amount<1, 1_000>| {
                     s.token
                         .try_transfer(&s.users[from.index()], &s.users[to.index()], &amt.0)
+                }
+            )
+            .expect_errors(&[BALANCE]),
+            action!(
+                "transfer_muxed",
+                |s: Self, from: Actor, to: Actor, mux_id: u64, amt: Amount<1, 1_000>| {
+                    let dest = MuxedAddress::new(s.users[to.index()].clone(), mux_id);
+                    s.token.try_transfer(&s.users[from.index()], &dest, &amt.0)
                 }
             )
             .expect_errors(&[BALANCE]),

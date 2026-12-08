@@ -51,12 +51,13 @@ pub struct Approve {
     pub live_until_ledger: u32,
 }
 
-#[contractevent(topics = ["transfer"], data_format = "single-value")]
+#[contractevent(topics = ["transfer"], data_format = "map")]
 pub struct Transfer {
     #[topic]
     pub from: Address,
     #[topic]
     pub to: Address,
+    pub to_muxed_id: Option<u64>,
     pub amount: i128,
 }
 
@@ -238,10 +239,17 @@ impl TokenInterface for Token {
         from.require_auth();
         bump_instance(&env);
         require_non_negative(&env, amount);
+        let to_muxed_id = to.id();
         let to = to.address();
         debit(&env, &from, amount);
         credit(&env, &to, amount);
-        Transfer { from, to, amount }.publish(&env);
+        Transfer {
+            from,
+            to,
+            to_muxed_id,
+            amount,
+        }
+        .publish(&env);
     }
 
     fn transfer_from(env: Env, spender: Address, from: Address, to: Address, amount: i128) {
@@ -251,7 +259,13 @@ impl TokenInterface for Token {
         spend_allowance(&env, &from, &spender, amount);
         debit(&env, &from, amount);
         credit(&env, &to, amount);
-        Transfer { from, to, amount }.publish(&env);
+        Transfer {
+            from,
+            to,
+            to_muxed_id: None,
+            amount,
+        }
+        .publish(&env);
     }
 
     fn burn(env: Env, from: Address, amount: i128) {
