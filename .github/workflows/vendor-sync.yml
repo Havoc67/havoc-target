@@ -1,0 +1,36 @@
+name: vendor-sync
+# Compares vendor/soroban-havoc with the havoc-crate commit recorded in README.md.
+# Needs havoc-crate to be readable by this workflow (public repository).
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - vendor/**
+      - README.md
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the recorded commit
+        id: commit
+        run: |
+          set -euo pipefail
+          sha=$(sed -n 's/^Vendored from havoc-crate commit: `\([0-9a-f]\{7,40\}\)`.*/\1/p' README.md)
+          test -n "$sha" || { echo "README.md does not record a havoc-crate commit"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Havoc67/havoc-crate
+          ref: ${{ steps.commit.outputs.sha }}
+          path: upstream
+      - name: Compare
+        run: |
+          set -euo pipefail
+          for p in src tests Cargo.toml LICENSE README.md; do
+            diff -r "upstream/$p" "vendor/soroban-havoc/$p"
+          done
