@@ -1,6 +1,7 @@
 //! Actions: the calls the fuzzer can make.
 
 use crate::gen::{Arg, Gen};
+use soroban_sdk::xdr::ScErrorType;
 use soroban_sdk::InvokeError;
 
 /// What happened when an action ran.
@@ -61,10 +62,16 @@ where
     }
 }
 
-fn classify(error: soroban_sdk::Error) -> Outcome {
+/// Contract errors and authorization failures are rejections; any other host error
+/// (a Rust panic in the contract, a Wasm trap, a missing storage value, an arithmetic
+/// error in a host function) is a trap and therefore a finding.
+pub(crate) fn classify(error: soroban_sdk::Error) -> Outcome {
+    if error.is_type(ScErrorType::Auth) {
+        return Outcome::Rejected(None);
+    }
     match InvokeError::from(error) {
         InvokeError::Contract(code) => Outcome::Rejected(Some(code)),
-        InvokeError::Abort => Outcome::Rejected(None),
+        InvokeError::Abort => Outcome::Trap(format!("host error {error:?}")),
     }
 }
 
@@ -144,4 +151,37 @@ macro_rules! action {
             },
         )
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soroban_sdk::xdr::ScErrorCode;
+
+    #[test]
+    fn contract_errors_are_rejections() {
+        assert_eq!(
+            classify(soroban_sdk::Error::from_contract_error(7)),
+            Outcome::Rejected(Some(7))
+        );
+    }
+
+    #[test]
+    fn auth_failures_are_rejections() {
+        let e =
+            soroban_sdk::Error::from_type_and_code(ScErrorType::Auth, ScErrorCode::InvalidAction);
+        assert_eq!(classify(e), Outcome::Rejected(None));
+    }
+
+    #[test]
+    fn other_host_errors_are_traps() {
+        for t in [
+            ScErrorType::WasmVm,
+            ScErrorType::Context,
+            ScErrorType::Storage,
+        ] {
+            let e = soroban_sdk::Error::from_type_and_code(t, ScErrorCode::InvalidAction);
+            assert!(matches!(classify(e), Outcome::Trap(_)), "{t:?}");
+        }
+    }
 }
