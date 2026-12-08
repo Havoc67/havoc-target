@@ -4,7 +4,7 @@ Local Soroban token and constant-product AMM examples that demonstrate balance, 
 
 ## Quick start
 
-Use Rust 1.91 or newer and Stellar CLI 27.1.0 for the Wasm build. This repo includes a pinned source copy of the companion Havoc crate so the fixtures can run independently.
+Use Rust 1.91 or newer and Stellar CLI 30.0.1 or newer for the Wasm build. This repo includes a pinned source copy of the companion Havoc crate so the fixtures can run independently.
 
 ```sh
 cargo test --workspace --locked
