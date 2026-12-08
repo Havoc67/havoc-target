@@ -66,6 +66,7 @@ and `HAVOC_DEPTH` values that regenerate it.
 | `HAVOC_DEPTH` | value in the test | Maximum steps per sequence |
 | `HAVOC_SEED` | value in the test | Base seed |
 | `HAVOC_TARGET_WASM_DIR` | `target/wasm32v1-none/release` | Where the Wasm tests read compiled contracts |
+| `HAVOC_UPDATE_SNAPSHOT` | unset | Set to `1` with `--test wasm -- --ignored` to regenerate `harnesses/snapshots/resources.json` |
 
 ## Updating the vendored crate
 
