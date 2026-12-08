@@ -1,18 +1,21 @@
 //! Harness for the constant-product pool: three contracts, cross-contract invariants.
 
+use crate::{Build, Native};
 use havoc::prelude::*;
 use havoc::sep41::{self, TokenView};
-use havoc_target_amm::{Amm, AmmClient, AmmError, Pool};
-use havoc_target_token::{Token, TokenClient};
+use havoc_target_amm::{AmmClient, AmmError, Pool};
+use havoc_target_token::TokenClient;
 use soroban_sdk::testutils::Address as _;
 use std::cell::Cell;
+use std::marker::PhantomData;
 
 /// Starting balance of each user in each token. Small enough that the invariant
 /// arithmetic below cannot overflow `i128`.
 const FUNDS: i128 = 10_000_000;
 
-/// Two tokens, one pool and three liquidity providers / traders.
-pub struct AmmSystem {
+/// Two tokens, one pool and three liquidity providers / traders. `B` chooses how the
+/// contracts are registered (native, compiled Wasm, or a test's own pool).
+pub struct AmmSystem<B: Build = Native> {
     pub env: Env,
     pub token_a: TokenClient<'static>,
     pub token_b: TokenClient<'static>,
@@ -20,9 +23,10 @@ pub struct AmmSystem {
     pub users: Vec<Address>,
     /// Pool state seen at the previous invariant check ("ghost state").
     previous: Cell<Pool>,
+    build: PhantomData<B>,
 }
 
-impl AmmSystem {
+impl<B: Build> AmmSystem<B> {
     fn holders(&self) -> Vec<Address> {
         let mut all = self.users.clone();
         all.push(self.amm.address.clone());
@@ -30,7 +34,7 @@ impl AmmSystem {
     }
 }
 
-fn view_a(s: &AmmSystem) -> TokenView {
+fn view_a<B: Build>(s: &AmmSystem<B>) -> TokenView {
     TokenView {
         env: s.env.clone(),
         token: s.token_a.address.clone(),
@@ -40,13 +44,13 @@ fn view_a(s: &AmmSystem) -> TokenView {
     }
 }
 
-impl Harness for AmmSystem {
+impl<B: Build> Harness for AmmSystem<B> {
     fn setup(env: &Env) -> Self {
         env.mock_all_auths();
         let admin = Address::generate(env);
-        let a = env.register(Token, (&admin,));
-        let b = env.register(Token, (&admin,));
-        let amm = env.register(Amm, (&a, &b));
+        let a = B::token(env, &admin);
+        let b = B::token(env, &admin);
+        let amm = B::amm(env, &a, &b);
         let users: Vec<Address> = (0..Self::ACTORS).map(|_| Address::generate(env)).collect();
         let token_a = TokenClient::new(env, &a);
         let token_b = TokenClient::new(env, &b);
@@ -65,6 +69,7 @@ impl Harness for AmmSystem {
                 reserve_b: 0,
                 total_shares: 0,
             }),
+            build: PhantomData,
         }
     }
 
@@ -127,7 +132,7 @@ impl Harness for AmmSystem {
                 }
             }),
         ];
-        invariants.extend(sep41::invariants(view_a));
+        invariants.extend(sep41::invariants(view_a::<B>));
         invariants
     }
 }

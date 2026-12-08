@@ -34,3 +34,5 @@ jobs:
           install -m 755 "$stellar_bin" "$HOME/.cargo/bin/stellar"
           stellar --version
       - run: stellar contract build --locked --optimize=false
+      - name: Run the campaigns on the compiled Wasm
+        run: cargo test --locked -p havoc-target-harnesses --test wasm -- --ignored --nocapture

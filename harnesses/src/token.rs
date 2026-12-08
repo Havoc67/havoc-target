@@ -1,18 +1,21 @@
 //! Harness for the SEP-41 token.
 
+use crate::{Build, Native};
 use havoc::prelude::*;
 use havoc::sep41::{self, TokenView};
-use havoc_target_token::{Token, TokenClient, TokenError};
+use havoc_target_token::{TokenClient, TokenError};
 use soroban_sdk::testutils::Address as _;
+use std::marker::PhantomData;
 
-/// One token, an admin and three holders.
-pub struct TokenSystem {
+/// One token, an admin and three holders. `B` chooses native or compiled Wasm registration.
+pub struct TokenSystem<B: Build = Native> {
     pub env: Env,
     pub token: TokenClient<'static>,
     pub users: Vec<Address>,
+    build: PhantomData<B>,
 }
 
-fn view(s: &TokenSystem) -> TokenView {
+fn view<B: Build>(s: &TokenSystem<B>) -> TokenView {
     TokenView {
         env: s.env.clone(),
         token: s.token.address.clone(),
@@ -26,15 +29,16 @@ fn view(s: &TokenSystem) -> TokenView {
 const BALANCE: u32 = TokenError::InsufficientBalance as u32;
 const ALLOWANCE: u32 = TokenError::InsufficientAllowance as u32;
 
-impl Harness for TokenSystem {
+impl<B: Build> Harness for TokenSystem<B> {
     fn setup(env: &Env) -> Self {
         env.mock_all_auths();
         let admin = Address::generate(env);
-        let id = env.register(Token, (&admin,));
+        let id = B::token(env, &admin);
         TokenSystem {
             env: env.clone(),
             token: TokenClient::new(env, &id),
             users: (0..Self::ACTORS).map(|_| Address::generate(env)).collect(),
+            build: PhantomData,
         }
     }
 
@@ -98,6 +102,6 @@ impl Harness for TokenSystem {
     }
 
     fn invariants() -> Vec<Invariant<Self>> {
-        sep41::invariants(view)
+        sep41::invariants(view::<B>)
     }
 }
