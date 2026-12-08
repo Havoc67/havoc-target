@@ -37,6 +37,12 @@ pub enum AmmError {
     Overflow = 5,
 }
 
+/// Ledgers (about seven days at five seconds per ledger) that the instance and share
+/// entries stay live after they are written.
+const TTL: u32 = 120_960;
+/// Extend an entry once its remaining lifetime drops below this many ledgers.
+const TTL_THRESHOLD: u32 = TTL - 17_280;
+
 #[contract]
 pub struct Amm;
 
@@ -78,6 +84,7 @@ fn read_pool(env: &Env) -> Pool {
 
 fn write_pool(env: &Env, pool: &Pool) {
     env.storage().instance().set(&DataKey::Pool, pool);
+    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL);
 }
 
 fn read_shares(env: &Env, who: &Address) -> i128 {
@@ -88,9 +95,11 @@ fn read_shares(env: &Env, who: &Address) -> i128 {
 }
 
 fn write_shares(env: &Env, who: &Address, shares: i128) {
+    let key = DataKey::Shares(who.clone());
+    env.storage().persistent().set(&key, &shares);
     env.storage()
         .persistent()
-        .set(&DataKey::Shares(who.clone()), &shares);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL);
 }
 
 #[contractimpl]

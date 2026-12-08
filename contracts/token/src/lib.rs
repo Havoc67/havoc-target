@@ -8,8 +8,11 @@ use soroban_sdk::{
     token::TokenInterface, Address, Env, MuxedAddress, String,
 };
 
-/// Ledgers by which a balance entry's lifetime is extended when it is written.
+/// Ledgers (about seven days at five seconds per ledger) that balance entries and the
+/// contract instance stay live after they are written.
 const BALANCE_TTL: u32 = 120_960;
+/// Extend an entry once its remaining lifetime drops below this many ledgers.
+const TTL_THRESHOLD: u32 = BALANCE_TTL - 17_280;
 
 #[contracttype]
 #[derive(Clone)]
@@ -92,7 +95,14 @@ fn write_balance(env: &Env, id: &Address, amount: i128) {
     env.storage().persistent().set(&key, &amount);
     env.storage()
         .persistent()
-        .extend_ttl(&key, BALANCE_TTL, BALANCE_TTL);
+        .extend_ttl(&key, TTL_THRESHOLD, BALANCE_TTL);
+}
+
+/// Keeps the contract instance (admin and total supply) live while the token is used.
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, BALANCE_TTL);
 }
 
 fn debit(env: &Env, from: &Address, amount: i128) {
@@ -119,6 +129,7 @@ fn read_supply(env: &Env) -> i128 {
 
 fn write_supply(env: &Env, supply: i128) {
     env.storage().instance().set(&DataKey::TotalSupply, &supply);
+    bump_instance(env);
 }
 
 fn read_allowance(env: &Env, from: &Address, spender: &Address) -> Allowance {
@@ -193,6 +204,7 @@ impl TokenInterface for Token {
 
     fn approve(env: Env, from: Address, spender: Address, amount: i128, live_until_ledger: u32) {
         from.require_auth();
+        bump_instance(&env);
         require_non_negative(&env, amount);
         if amount > 0
             && (live_until_ledger < env.ledger().sequence()
@@ -224,6 +236,7 @@ impl TokenInterface for Token {
 
     fn transfer(env: Env, from: Address, to: MuxedAddress, amount: i128) {
         from.require_auth();
+        bump_instance(&env);
         require_non_negative(&env, amount);
         let to = to.address();
         debit(&env, &from, amount);
@@ -233,6 +246,7 @@ impl TokenInterface for Token {
 
     fn transfer_from(env: Env, spender: Address, from: Address, to: Address, amount: i128) {
         spender.require_auth();
+        bump_instance(&env);
         require_non_negative(&env, amount);
         spend_allowance(&env, &from, &spender, amount);
         debit(&env, &from, amount);
