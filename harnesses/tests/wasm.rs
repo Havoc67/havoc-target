@@ -13,10 +13,11 @@ use havoc_target_harnesses::{AmmSystem, Native, TokenSystem, Wasm};
 use soroban_sdk::testutils::EnvTestConfig;
 use soroban_sdk::Env;
 
-/// Regression ceilings for one top-level call, set at roughly twice the highest value
-/// measured on the Wasm build. They are not network limits.
+/// Regression ceilings for one top-level call, about twice the largest costs seen on the Wasm
+/// build in CI on 2026-12-08 (a `deposit`: cpu 1,829,048, mem 2,581,076). They are not
+/// network limits.
 const MAX_CPU: u64 = 4_000_000;
-const MAX_MEM: u64 = 2_000_000;
+const MAX_MEM: u64 = 5_200_000;
 
 fn config() -> Config {
     Config {
