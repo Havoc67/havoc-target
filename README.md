@@ -73,7 +73,7 @@ and `HAVOC_DEPTH` values that regenerate it.
 Copy them from a havoc-crate commit, record that commit below, and run the checks. The `vendor-sync` workflow
 compares the copy with havoc-crate on demand.
 
-Vendored from havoc-crate commit: `017851e07bf59a0dad45ba69914ef9629d5d10e1` (see CHANGELOG).
+Vendored from havoc-crate commit: `bb575ad6c41cd5b1aa90e08ec68937b09279cb24` (see CHANGELOG).
 
 ## Compatibility
 
@@ -97,6 +97,10 @@ documentation site source lives in [havoc-crate/docs](https://github.com/Havoc67
 | GitHub |
 | --- |
 | [precious1joe](https://github.com/precious1joe) |
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=Havoc67/havoc-target)](https://github.com/Havoc67/havoc-target/graphs/contributors)
 
 ## License
 

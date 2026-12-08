@@ -184,6 +184,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md). Planned work is in [docs/wave-issues.md
 | --- |
 | [precious1joe](https://github.com/precious1joe) |
 
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=Havoc67/havoc-crate)](https://github.com/Havoc67/havoc-crate/graphs/contributors)
+
 ## License
 
 [Apache-2.0](LICENSE)
