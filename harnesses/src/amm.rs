@@ -44,6 +44,68 @@ fn view_a<B: Build>(s: &AmmSystem<B>) -> TokenView {
     }
 }
 
+fn view_b<B: Build>(s: &AmmSystem<B>) -> TokenView {
+    TokenView {
+        env: s.env.clone(),
+        token: s.token_b.address.clone(),
+        holders: s.holders(),
+        total_supply: Some(s.token_b.total_supply()),
+        closed_world: true,
+    }
+}
+
+fn token_b_invariants<B: Build>() -> Vec<Invariant<AmmSystem<B>>> {
+    use soroban_sdk::token::TokenClient as Sep41Client;
+    vec![
+        Invariant::with_message("token_b.sep41.no_negative_balance", |s: &AmmSystem<B>| {
+            let v = view_b(s);
+            let c = Sep41Client::new(&v.env, &v.token);
+            for (i, h) in v.holders.iter().enumerate() {
+                let b = c.balance(h);
+                if b < 0 {
+                    return Err(format!("holder {i} has negative balance {b}"));
+                }
+            }
+            Ok(())
+        }),
+        Invariant::with_message("token_b.sep41.no_negative_allowance", |s: &AmmSystem<B>| {
+            let v = view_b(s);
+            let c = Sep41Client::new(&v.env, &v.token);
+            for (i, from) in v.holders.iter().enumerate() {
+                for (j, spender) in v.holders.iter().enumerate() {
+                    let a = c.allowance(from, spender);
+                    if a < 0 {
+                        return Err(format!("allowance {i}->{j} is negative ({a})"));
+                    }
+                }
+            }
+            Ok(())
+        }),
+        Invariant::with_message("token_b.sep41.supply_accounting", |s: &AmmSystem<B>| {
+            let v = view_b(s);
+            let Some(supply) = v.total_supply else {
+                return Ok(());
+            };
+            let c = Sep41Client::new(&v.env, &v.token);
+            let sum: i128 = v.holders.iter().map(|h| c.balance(h)).sum();
+            if supply < 0 {
+                return Err(format!("negative total supply {supply}"));
+            }
+            if v.closed_world && sum != supply {
+                return Err(format!(
+                    "balances sum to {sum} but total supply is {supply}"
+                ));
+            }
+            if sum > supply {
+                return Err(format!(
+                    "balances sum to {sum}, above total supply {supply}"
+                ));
+            }
+            Ok(())
+        }),
+    ]
+}
+
 impl<B: Build> Harness for AmmSystem<B> {
     fn setup(env: &Env) -> Self {
         env.mock_all_auths();
@@ -133,6 +195,7 @@ impl<B: Build> Harness for AmmSystem<B> {
             }),
         ];
         invariants.extend(sep41::invariants(view_a::<B>));
+        invariants.extend(token_b_invariants::<B>());
         invariants
     }
 }
