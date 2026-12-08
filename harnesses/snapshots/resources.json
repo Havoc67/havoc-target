@@ -1,0 +1,50 @@
+{
+  "amm.deposit": {
+    "cpu_instructions": 2049583,
+    "memory_bytes": 2616711,
+    "read_entries": 12,
+    "write_entries": 7
+  },
+  "amm.swap": {
+    "cpu_instructions": 1824389,
+    "memory_bytes": 2614871,
+    "read_entries": 11,
+    "write_entries": 6
+  },
+  "amm.withdraw": {
+    "cpu_instructions": 1908600,
+    "memory_bytes": 2619208,
+    "read_entries": 12,
+    "write_entries": 7
+  },
+  "token.approve": {
+    "cpu_instructions": 522941,
+    "memory_bytes": 1331156,
+    "read_entries": 5,
+    "write_entries": 2
+  },
+  "token.burn": {
+    "cpu_instructions": 578881,
+    "memory_bytes": 1329311,
+    "read_entries": 5,
+    "write_entries": 3
+  },
+  "token.mint": {
+    "cpu_instructions": 591355,
+    "memory_bytes": 1328892,
+    "read_entries": 5,
+    "write_entries": 3
+  },
+  "token.transfer": {
+    "cpu_instructions": 614028,
+    "memory_bytes": 1339142,
+    "read_entries": 6,
+    "write_entries": 3
+  },
+  "token.transfer_from": {
+    "cpu_instructions": 742835,
+    "memory_bytes": 1360556,
+    "read_entries": 7,
+    "write_entries": 4
+  }
+}
